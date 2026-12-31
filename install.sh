@@ -24,13 +24,19 @@ REPO_RAW="https://raw.githubusercontent.com/FatCat1314/imagehost/main"
 INSTALL_ROOT="/opt/imagehost"
 
 # ---------------------------------------------------------------------------
-# 0. 若通过管道执行（curl xxx | bash），stdin 不是终端，无法交互。
-#    把自己下载为临时文件后重新执行，保留终端交互能力。
+# 0. 若通过管道执行（curl xxx | bash），stdin 是管道，read 交互会读到脚本流。
+#    把自己下载为临时文件后重新执行，并将 stdin 接回终端 /dev/tty。
+#    重执行后 stdin 为终端，不会再进入本分支（无死循环）。
 # ---------------------------------------------------------------------------
-if [ ! -t 0 ]; then
+if [ ! -t 0 ] && [ "${NONINTERACTIVE:-0}" != "1" ]; then
   TMP_SH="$(mktemp /tmp/imagehost-install.XXXXXX.sh)"
   if [ -f "${BASH_SOURCE[0]}" ]; then cp "${BASH_SOURCE[0]}" "$TMP_SH"; else curl -fsSL "$REPO_RAW/install.sh" -o "$TMP_SH"; fi
-  exec bash "$TMP_SH"
+  if [ -e /dev/tty ]; then
+    exec bash "$TMP_SH" < /dev/tty
+  fi
+  # 完全没有终端的环境（cron 等）：自动转为非交互模式，全部使用默认值
+  export NONINTERACTIVE=1
+  warn "未检测到终端，自动进入非交互模式（可用环境变量自定义，见脚本头部说明）"
 fi
 
 log()  { printf '\033[1;32m[安装]\033[0m %s\n' "$*"; }
@@ -74,7 +80,7 @@ fi
 
 ask() { # ask 变量名 提示语 默认值  -> 结果存 REPLY_ASK
   local __var="$1" __prompt="$2" __default="${3:-}"
-  if [ "${NONINTERACTIVE:-0}" = "1" ] && [ -n "${!__var:-}" ]; then return; fi
+  if [ "${NONINTERACTIVE:-0}" = "1" ]; then return; fi
   if [ -n "$__default" ]; then
     read -r -p "$__prompt [回车=$__default]: " REPLY_ASK
     REPLY_ASK="${REPLY_ASK:-$__default}"
@@ -86,7 +92,7 @@ ask() { # ask 变量名 提示语 默认值  -> 结果存 REPLY_ASK
 
 ask_secret() { # ask_secret 变量名 提示语（隐藏输入；回车=随机生成）
   local __var="$1" __prompt="$2"
-  if [ "${NONINTERACTIVE:-0}" = "1" ] && [ -n "${!__var:-}" ]; then return; fi
+  if [ "${NONINTERACTIVE:-0}" = "1" ]; then return; fi
   read -r -s -p "$__prompt [直接回车=随机生成]: " REPLY_ASK; echo
   export "$__var=$REPLY_ASK"
 }
