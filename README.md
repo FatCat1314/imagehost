@@ -1,18 +1,74 @@
-# 自建图床 Image Host
+# 肥喵公益图床 · FatCat Image Host
 
-Node.js（上传/分发网关） + Spring Boot（用户/配额/元数据） + Vue 3（管理台），SQLite 存储，本地磁盘放图。部署方式：1Panel 运行环境（Node.js + Java），无手写 Docker。
+一个轻量、可自托管的公益图床：Node.js 负责上传/转码/分发，Spring Boot 负责账号/配额/元数据，Vue 3 提供用户与管理后台。SQLite 存元数据，图片落本地磁盘，无 MySQL / Redis 依赖，1C1G 小机器也能跑。
 
-## 🚀 一键部署（全新 Linux 服务器）
+> 适合个人、社区、博客作者自建图片托管，支持多用户隔离、API Token 上传（PicGo / Typora）、全站访问审计与排行。
 
-> 适合：CentOS / Rocky / Alma / Ubuntu / Debian，root 或 sudo 权限，1G 内存起。
+## ✨ 特性
+
+**上传与分发**
+- 上传自动压缩、去 EXIF、生成 WebP 缩略图；GIF 保留动图
+- 同用户相同内容秒传去重，不重复占用配额
+- 中文文件名正确还原，历史乱码数据提供一键修复脚本
+- 公开直链 / 私有图片；默认关闭防盗链，可直接外链，也可配置 Referer 白名单
+- 默认复制格式（直链 / Markdown / HTML / BBCode / 缩略图）全入口统一跟随
+
+**用户与权限**
+- 多用户注册登录，数据完全隔离；支持邮箱验证码注册与找回密码
+- 三级角色 `USER` / `ADMIN` / `SUPER_ADMIN`：普通管理员仅可管理用户状态、配额、API 权限与昵称，不能设置角色或查看全站图片
+- API Token 上传（管理员开通），兼容 PicGo / Typora / 脚本
+- 可选奶昔 SSO（OIDC + PKCE S256）、Cloudflare Turnstile 人机验证
+
+**管理与统计**
+- 全站图片详情显示上传者 UA / 浏览器 / 系统 / IP
+- 管理概览提供 7 项访问排行（图片 ID、IP、浏览器、设备、操作系统、UA 等）+ 访问记录弹窗
+- 时间范围支持近 1 小时 / 24 小时 / 7 天 / 30 天 / 自定义起止时间
+- 访问记录含时间、图片（可点击新标签打开）、图片用户、IP、浏览器·系统、Referer、UA；分页可跳转任意页，数据保留至少 180 天
+- 支持邮箱白名单、单文件上限、用户配额、自定义站点名与 Logo
+
+## 🏗️ 架构
+
+```
+浏览器 / PicGo / Typora
+        │
+        ▼
+Node Edge (:3000)                     Spring Boot API (:8080, 内网)
+ ├ POST /api/upload   上传/压缩/秒传  ←→  /api/internal/**  (X-Internal-Token)
+ ├ GET  /i/:id /t/:id 图片分发          ├ /api/auth/**       注册登录/找回密码/JWT/SSO
+ ├ DELETE /api/images/** 删图+删文件    ├ /api/images/**     图库/批量操作
+ ├ /api/** 其余请求 ──反向代理──→        ├ /api/albums/**     相册
+ └ Vue SPA 静态托管                     ├ /api/tokens/**     API Token
+                                        └ /api/admin/**      用户/排行/访问记录/统计
+```
+
+所有流量（页面、上传、图片直链）统一走一个对外域名，由 Nginx / 1Panel 反代到 Edge。SQLite 数据库与图片文件分别位于 `api/data/` 与 `edge/data/`，**备份 = 复制两个 data 目录**。
+
+## 📁 目录结构
+
+```
+.
+├── apps/
+│   ├── api/     Spring Boot 3.3 + Java 17 + JPA + SQLite
+│   ├── edge/    Node.js 上传/转码/分发网关
+│   └── web/     Vue 3 + TypeScript + Element Plus + Vite
+├── scripts/     历史数据修复、本地 OIDC 模拟
+├── install.sh   一键部署脚本（全新 Linux 服务器一条命令）
+└── docs/DEPLOY.md  完整部署文档
+```
+
+## 🚀 快速开始
+
+### 一键部署（全新 Linux 服务器）
+
+> 适合 CentOS / Rocky / Alma / Ubuntu / Debian，root 或 sudo，1G 内存起。
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/FatCat1314/imagehost/main/install.sh -o install.sh && sudo bash install.sh
 ```
 
-脚本会自动完成：安装 JDK 17 / Maven / Node 20 / Nginx → 构建前后端 → 生成 JWT 密钥 → 注册 systemd 服务 →（可选）Nginx 反代 + HTTPS 证书 → 健康检查。
+脚本自动完成：安装 JDK 17 / Maven / Node 20 / Nginx → 构建前后端 → 生成随机密钥 → 注册 systemd 服务 →（可选）Nginx 反代 + HTTPS 证书 → 健康检查。
 
-**所有提问都可以直接回车**：
+**所有提问均可直接回车**：
 
 | 提问 | 直接回车的行为 | 也可自定义输入 |
 |---|---|---|
@@ -20,87 +76,112 @@ curl -fsSL https://raw.githubusercontent.com/FatCat1314/imagehost/main/install.s
 | 站点名称 | `图床` | 任意名称 |
 | 管理员用户名 | 随机生成（如 `ih_mx4z`） | 自定义 |
 | 管理员密码 | 随机生成 14 位强密码 | 自定义 |
-| SMTP 服务器 | 跳过（邮件功能停用） | 填 `smtp.qq.com` 等后按提示逐项填写（端口/账号/授权码），465 与 587 端口自动匹配 SSL/STARTTLS |
+| SMTP 邮件 | 跳过（邮件功能停用） | 填 `smtp.qq.com` 等后按提示逐项填写（465/587 端口自动匹配 SSL/STARTTLS） |
 
-- 管理员账号密码部署完会打印并保存到 `/opt/imagehost/credentials.txt`（600 权限），登录后请改密并可删除该文件。
-- 密钥（JWT_SECRET / INTERNAL_TOKEN）自动随机生成，写在 `/opt/imagehost/api/env` 与 `/opt/imagehost/edge/env`（600 权限）。
-- **重复执行同一命令 = 升级**：自动复用已有配置，重新构建并重启，数据不受影响。
-- 全自动（免交互）模式：`sudo DOMAIN=img.example.com ADMIN_USERNAME=admin ADMIN_PASSWORD=xxx NONINTERACTIVE=1 bash install.sh`
-- 部署后防火墙/安全组放行 `80、443`（走域名）或 `3000`（IP 直连）。
+管理员账号密码部署完会打印并保存到 `/opt/imagehost/credentials.txt`（600 权限），登录后请改密并可删除该文件。**重复执行同一命令 = 升级**：复用已有配置重新构建并重启，数据不受影响。免交互模式：`sudo DOMAIN=img.example.com ADMIN_USERNAME=admin ADMIN_PASSWORD=xxx NONINTERACTIVE=1 bash install.sh`。部署后防火墙放行 `80、443`（域名）或 `3000`（IP 直连）。
 
-> 1Panel 用户可跳过脚本，按下方「部署步骤（1Panel）」手工部署；详细说明见 `docs/DEPLOY.md`。
+### 环境要求
 
-## 架构
+| 组件 | 版本 |
+|---|---|
+| JDK | 17+ |
+| Maven | 3.9+（仅构建） |
+| Node.js | 20+ |
+| 内存 | 建议 1G+ |
 
-```
-浏览器 / PicGo
-     │
-     ▼
-Node Edge (:3000)                     Spring Boot API (:8080, 内网)
- ├ POST /api/upload   上传/压缩/秒传  ←→  /api/internal/**  (X-Internal-Token)
- ├ GET  /i/:id /t/:id 图片分发          ├ /api/auth/**       注册登录 JWT
- ├ DELETE /api/images/** 删图+删文件    ├ /api/images/**     图库/批量操作
- ├ /api/** 其余请求 ──反向代理──→        ├ /api/albums/**     相册
- └ Vue SPA 静态托管                     ├ /api/tokens/**     API Token
-                                        └ /api/admin/**      用户/统计/审计
-SQLite + 磁盘图片都在各自项目目录 data/ 内，备份=复制目录
-```
-
-## 功能
-
-- 多用户注册，数据完全隔离；管理员可查看/管理所有用户与图片
-- 上传自动压缩（去 EXIF）、生成 WebP 缩略图；GIF 保留动图
-- 同用户相同内容秒传去重，不重复占用配额
-- 图片可设为私有（仅本人可见）或公开直链
-- API Token 上传（需管理员开通），可接 PicGo / Typora / 脚本
-- 配额限制、访问统计；防盗链默认关闭，任何站点可直接外链
-
-## 服务器目录规划（1Panel）
-
-```
-/opt/imagehost/
-├── api/                 Java 运行环境项目目录
-│   ├── imagehost-api.jar
-│   └── data/imagehost.db      ← SQLite
-├── edge/                Node 运行环境项目目录
-│   ├── package.json / src/
-│   ├── public/                ← Vue 构建产物
-│   └── data/uploads/          ← 图片文件
-```
-
-## 部署步骤（1Panel）
-
-1. **上传**：文件管理在 `/opt` 新建 `imagehost` 目录，用「上传/下载 → 远程下载」拉取部署包并解压。
-2. **Java 运行环境**：网站 → 运行环境 → Java → 创建，选择 `/opt/imagehost/api/imagehost-api.jar`，JDK 17，配置环境变量（见下）。
-3. **Node 运行环境**：网站 → 运行环境 → Node.js → 创建，项目目录 `/opt/imagehost/edge`，启动命令 `start`，勾选安装 node_modules，外部映射端口 3000，配置环境变量（见下）。
-4. **反向代理**：网站 → 创建网站 → 反向代理，域名 `img.maau.qzz.io` → `http://127.0.0.1:3000`，申请 Let's Encrypt 证书；`img.fatcattech.cn` 同理。
-
-### 环境变量（两个运行环境都要配，值保持一致）
-
-```
-PUBLIC_BASE_URL=https://img.maau.qzz.io
-JWT_SECRET=<openssl rand -hex 32 生成>
-INTERNAL_TOKEN=<openssl rand -hex 24 生成>
-SITE_NAME=图床
-ADMIN_INIT_PASSWORD=<首次登录密码，登录后请修改>
-```
-
-Java 额外：`DB_PATH=/opt/imagehost/api/data/imagehost.db`、`JAVA_OPTS=-Xms128m -Xmx384m`
-Node 额外：`API_BASE=http://<api容器名或宿主网关>:8080`、`UPLOAD_DIR=/opt/imagehost/edge/data/uploads`、`WEB_DIST=/opt/imagehost/edge/public`、`TRUST_PROXY=true`、`REFERER_WHITELIST=`（留空=不防盗链）
-
-## API 上传示例
-
-```bash
-curl -X POST https://img.maau.qzz.io/api/upload \
-  -H "X-API-Token: ih_xxxxxxxx" \
-  -F "file=@./photo.png"
-# {"id":1,"url":"https://.../i/1","markdown":"...","html":"...","bbcode":"..."}
-```
-
-## 本地开发
+### 本地开发
 
 ```bash
 cd apps/api  && mvn spring-boot:run           # :8080
 cd apps/edge && npm i && npm run dev          # :3000
-cd apps/web  && npm i && npm run dev          # :5173
+cd apps/web  && npm i && npm run dev          # :5173（已配置 /api 代理）
 ```
+
+联调 SSO 可用 `scripts/mock-oidc.py` 起本地 OIDC Provider（默认 :9000）。
+
+### 构建产物
+
+```bash
+cd apps/api && mvn -DskipTests package     # target/imagehost-api.jar
+cd apps/web && npm i && npm run build      # dist/
+```
+
+## ⚙️ 部署（1Panel / systemd）
+
+推荐 1Panel「运行环境」：Java 运行 `imagehost-api.jar`，Node 运行 `edge`（`npm start`），再建一个反向代理站点指向 `http://127.0.0.1:3000` 并申请 HTTPS 证书。详细步骤与 systemd + Nginx 示例见 [docs/DEPLOY.md](docs/DEPLOY.md)。
+
+服务器目录规划：
+
+```
+/opt/imagehost/
+├── api/
+│   ├── imagehost-api.jar
+│   └── data/imagehost.db      # SQLite（自动创建）
+└── edge/
+    ├── src/ package.json
+    ├── public/                # Vue 构建产物
+    └── data/uploads/          # 图片文件（自动创建）
+```
+
+### 环境变量
+
+Java API 与 Edge 都要配置 `PUBLIC_BASE_URL`、`JWT_SECRET`、`INTERNAL_TOKEN` 且**值保持一致**。
+
+| 变量 | 服务 | 说明 |
+|---|---|---|
+| `PUBLIC_BASE_URL` | 两者 | 对外主域名，如 `https://img.example.com` |
+| `JWT_SECRET` | 两者 | `openssl rand -hex 32` 生成 |
+| `INTERNAL_TOKEN` | 两者 | `openssl rand -hex 24` 生成 |
+| `API_BASE` | Edge | Java API 地址，如 `http://127.0.0.1:8080` |
+| `UPLOAD_DIR` / `WEB_DIST` | Edge | 图片目录 / 前端静态目录 |
+| `TRUST_PROXY` | Edge | 反代环境设 `true`，用于记录真实 IP |
+| `REFERER_WHITELIST` | Edge | 防盗链白名单，留空=不防盗链 |
+| `DB_PATH` | API | SQLite 路径，默认 `./data/imagehost.db` |
+| `ADMIN_USERNAME` / `ADMIN_INIT_PASSWORD` | API | 初始管理员，默认 `admin` / `Admin@123456`，**登录后立即改密** |
+| `MAX_FILE_MB` / `DEFAULT_QUOTA_MB` | 两者 / API | 单文件上限（20MB）/ 默认配额（1024MB） |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `MAIL_FROM` | API | 邮箱验证码与找回密码；留空则邮件功能停用 |
+| `EMAIL_CODE_REQUIRED` / `ALLOWED_EMAIL_DOMAINS` | API | 注册邮箱验证与域名白名单 |
+| `SSO_ENABLED` / `SSO_CLIENT_ID` / `SSO_CLIENT_SECRET` | API | 奶昔 SSO（可选） |
+| `TURNSTILE_ENABLED` / `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | API | 人机验证（可选） |
+
+Edge 也支持在同一目录放 `.env`（参考 `apps/edge/.env.example`）。
+
+> 安全提示：请务必替换为随机密钥，不要使用配置文件中的默认值；不要把真实密钥提交到仓库。
+
+## 🔑 API 上传
+
+管理员在后台为用户开通 API 权限 → 用户在「API 上传」页创建 Token：
+
+```bash
+curl -X POST https://img.example.com/api/upload \
+  -H "X-API-Token: ih_xxxxxxxx" \
+  -F "file=@./photo.png"
+# 返回 {"id":1,"url":"...","markdown":"...","html":"...","bbcode":"..."}
+```
+
+PicGo：自定义 Web 上传器，地址 `https://img.example.com/api/upload`，请求头 `X-API-Token`，文件字段名 `file`。
+
+## 💾 备份与升级
+
+- **备份**：停写后复制 `/opt/imagehost/api/data/` 与 `/opt/imagehost/edge/data/`（或用 `sqlite3 .backup` 热备数据库）。
+- **升级**：替换 `imagehost-api.jar` 与 `public/` 后重启 Java 与 Node；数据库结构变更由启动期幂等迁移自动完成，无需手工改表。
+- **历史中文文件名乱码**：`python scripts/fix-mojibake-names.py` 默认 dry-run，确认后加 `--apply`（自动备份数据库），不影响图片直链。
+
+## ❓ 常见问题
+
+| 现象 | 原因 / 解决 |
+|---|---|
+| 登录后立即失效 | `JWT_SECRET` 用了默认值或两端不一致 |
+| 上传 403 / 401 | `INTERNAL_TOKEN` 两端不一致 |
+| 图片 404 | `UPLOAD_DIR` 不一致，或反代未转发 `Host` 头 |
+| 直链 IP 显示为内网 | 设置 `TRUST_PROXY=true` 并正确转发 `X-Forwarded-For` |
+| 注册收不到邮件 | 未配 SMTP，或服务商要求 SSL 465 端口 |
+| 1G 内存转码 OOM | 优先调小 JVM 堆与 Node 老生代、限制转码并发，见 [docs/DEPLOY.md](docs/DEPLOY.md) 附录 |
+
+## 📄 License
+
+MIT（如需其他协议请自行修改）。
+
+---
+
+> 本项目为个人自托管实践，部署前请自行评估存储成本、内容合规与备份策略。
