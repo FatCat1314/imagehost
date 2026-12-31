@@ -148,6 +148,25 @@ Edge 也支持在同一目录放 `.env`（参考 `apps/edge/.env.example`）。
 
 > 安全提示：请务必替换为随机密钥，不要使用配置文件中的默认值；不要把真实密钥提交到仓库。
 
+### SMTP 邮件说明（可选，没配也能跑）
+
+未配置 SMTP 时各功能的表现：
+
+| 功能 | 未配 SMTP | 配好 SMTP 后 |
+|---|---|---|
+| 注册 | **正常使用**。默认 `EMAIL_CODE_REQUIRED=false`，注册页不显示验证码输入框 | 想强制邮箱验证就设 `EMAIL_CODE_REQUIRED=true`，注册页自动出现验证码框，无需改前端 |
+| 发送验证码 | 接口返回 503「邮件服务未配置，请联系管理员」，不会静默失败 | 正常发送 |
+| 找回密码 | **不可用**（该页邮箱验证码为必填）。期间用户忘记密码可由管理员在后台直接重置 | 正常使用 |
+
+**后续补配无需重装**：一键部署已把 SMTP 变量预写进 `/opt/imagehost/api/env`（留空），填上后重启即可：
+
+```bash
+vim /opt/imagehost/api/env     # 填 SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASS / MAIL_FROM
+systemctl restart imagehost-api
+```
+
+端口与加密方式必须配套：**465 → `SMTP_SSL=true`、`SMTP_STARTTLS=false`**；**587 → `SMTP_SSL=false`、`SMTP_STARTTLS=true`**（配错是"收不到邮件"的最常见原因）。QQ / 163 等邮箱使用设置里生成的**授权码**，不是邮箱登录密码。
+
 ## 🔑 API 上传
 
 管理员在后台为用户开通 API 权限 → 用户在「API 上传」页创建 Token：
@@ -175,7 +194,8 @@ PicGo：自定义 Web 上传器，地址 `https://img.example.com/api/upload`，
 | 上传 403 / 401 | `INTERNAL_TOKEN` 两端不一致 |
 | 图片 404 | `UPLOAD_DIR` 不一致，或反代未转发 `Host` 头 |
 | 直链 IP 显示为内网 | 设置 `TRUST_PROXY=true` 并正确转发 `X-Forwarded-For` |
-| 注册收不到邮件 | 未配 SMTP，或服务商要求 SSL 465 端口 |
+| 注册收不到邮件 | 未配 SMTP，或服务商要求 SSL 465 端口（见上方「SMTP 邮件说明」） |
+| 忘记密码无法自助找回 | 未配 SMTP 时找回密码停用：管理员可后台重置密码，或按「SMTP 邮件说明」补配 |
 | 1G 内存转码 OOM | 优先调小 JVM 堆与 Node 老生代、限制转码并发，见 [docs/DEPLOY.md](docs/DEPLOY.md) 附录 |
 
 ## 📄 License
