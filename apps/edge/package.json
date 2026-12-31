@@ -1,0 +1,23 @@
+{
+  "name": "imagehost-edge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Image hosting edge: upload gateway, file delivery, SPA host, API reverse proxy",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "dependencies": {
+    "compression": "^1.7.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "http-proxy-middleware": "^3.0.3",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.0.2",
+    "sharp": "^0.33.5"
+  }
+}

@@ -1,0 +1,115 @@
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+  compression:
+    enabled: true
+
+spring:
+  application:
+    name: imagehost-api
+  datasource:
+    url: jdbc:sqlite:${DB_PATH:./data/imagehost.db}?journal_mode=WAL&busy_timeout=10000&synchronous=NORMAL&transaction_mode=IMMEDIATE
+    driver-class-name: org.sqlite.JDBC
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      minimum-idle: 2
+      connection-timeout: 10000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate:
+        dialect: org.hibernate.community.dialect.SQLiteDialect
+        jdbc.time_zone: UTC
+        format_sql: false
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+      continue-on-error: false
+  servlet:
+    multipart:
+      max-file-size: 30MB
+      max-request-size: 60MB
+  mail:
+    # Leave SMTP_HOST empty to keep mail disabled; MailService then answers 503 with a clear message.
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:465}
+    username: ${SMTP_USER:}
+    password: ${SMTP_PASS:}
+    default-encoding: UTF-8
+    properties:
+      mail:
+        smtp:
+          auth: true
+          ssl:
+            enable: ${SMTP_SSL:true}
+          starttls:
+            enable: ${SMTP_STARTTLS:false}
+            required: ${SMTP_STARTTLS:false}
+          connectiontimeout: 10000
+          timeout: 15000
+          writetimeout: 15000
+
+app:
+  site-name: ${SITE_NAME:肥喵公益图床}
+  site-logo: ${SITE_LOGO:https://pic.fatcattech.cn/imgs/2025/09/18110401.png}
+  public-base-url: ${PUBLIC_BASE_URL:http://localhost:3000}
+  # Domains served by this deployment; SSO callbacks/redirects follow the request host when allow-listed
+  allowed-hosts: ${ALLOWED_HOSTS:img.fatcattech.cn,img.maau.qzz.io}
+  sso:
+    enabled: ${SSO_ENABLED:true}
+    provider: ${SSO_PROVIDER:naixi}
+    name: ${SSO_NAME:奶昔 SSO}
+    # Naixi Link issuer (https://forum.naixi.net/link/.well-known/openid-configuration)
+    issuer: ${SSO_ISSUER:https://forum.naixi.net/link}
+    client-id: ${SSO_CLIENT_ID:}
+    client-secret: ${SSO_CLIENT_SECRET:}
+    # Leave blank to derive {public-base-url}/api/auth/sso/callback
+    redirect-uri: ${SSO_REDIRECT_URI:}
+    scopes: ${SSO_SCOPES:openid profile email}
+    # Optional: pin endpoints when the provider's discovery document is unreachable
+    authorization-endpoint: ${SSO_AUTHORIZE_ENDPOINT:}
+    token-endpoint: ${SSO_TOKEN_ENDPOINT:}
+    userinfo-endpoint: ${SSO_USERINFO_ENDPOINT:}
+    state-ttl-seconds: ${SSO_STATE_TTL:600}
+  jwt:
+    secret: ${JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}
+    ttl-hours: ${JWT_TTL_HOURS:168}
+  internal:
+    token: ${INTERNAL_TOKEN:dev-only-internal-token}
+  upload:
+    default-quota-mb: ${DEFAULT_QUOTA_MB:1024}
+    max-file-mb: ${MAX_FILE_MB:20}
+    allowed-types: ${ALLOWED_TYPES:jpg,jpeg,png,gif,webp,bmp}
+  bootstrap:
+    enabled: ${BOOTSTRAP_ADMIN:true}
+    username: ${ADMIN_USERNAME:admin}
+    password: ${ADMIN_INIT_PASSWORD:Admin@123456}
+  turnstile:
+    enabled: ${TURNSTILE_ENABLED:false}
+    site-key: ${TURNSTILE_SITE_KEY:}
+    secret-key: ${TURNSTILE_SECRET_KEY:}
+    verify-url: ${TURNSTILE_VERIFY_URL:https://challenges.cloudflare.com/turnstile/v0/siteverify}
+  mail:
+    enabled: ${MAIL_ENABLED:false}
+    from: ${MAIL_FROM:}
+    from-name: ${MAIL_FROM_NAME:${SITE_NAME:肥喵公益图床}}
+  register:
+    email-code-required: ${EMAIL_CODE_REQUIRED:false}
+    # Self-service signup is limited to these mail providers; SSO accounts bypass the check.
+    allowed-email-domains: ${ALLOWED_EMAIL_DOMAINS:qq.com,163.com,126.com}
+    code-ttl-minutes: ${CODE_TTL_MINUTES:10}
+    resend-seconds: ${CODE_RESEND_SECONDS:60}
+    max-attempts: ${CODE_MAX_ATTEMPTS:5}
+    daily-limit-per-email: ${CODE_DAILY_LIMIT_EMAIL:10}
+    hourly-limit-per-ip: ${CODE_HOURLY_LIMIT_IP:20}
+  access-log:
+    # Ranking retention; values below 180 are clamped to 180 days.
+    retention-days: ${ACCESS_LOG_RETENTION_DAYS:180}
+
+logging:
+  level:
+    root: INFO
+    com.imgbed: INFO
