@@ -1,6 +1,6 @@
 {
   "name": "imagehost-edge",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Image hosting edge: upload gateway, file delivery, SPA host, API reverse proxy",
