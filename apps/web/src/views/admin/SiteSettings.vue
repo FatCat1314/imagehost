@@ -140,15 +140,10 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="page" v-loading="loading">
-    <div class="page-head">
-      <div>
-        <h1 class="page-title">站点设置</h1>
-        <div class="page-sub">第三方登录与人机验证，保存后立即生效，无需重启</div>
-      </div>
-    </div>
+  <div class="page site-settings" v-loading="loading">
+    <div class="page-intro">第三方登录与人机验证，保存后立即生效，无需重启</div>
 
-    <div class="card block">
+    <div class="card site-card">
       <div class="row-between">
         <h3>第三方登录（SSO / OIDC）</h3>
         <el-switch v-model="sso.enabled" active-text="启用" />
@@ -200,16 +195,18 @@ onMounted(load);
             </el-form-item>
           </el-col>
         </el-row>
-        <el-collapse>
-          <el-collapse-item title="高级：手工指定端点（服务商发现文档不可用时才需要）">
-            <el-row :gutter="16">
-              <el-col :span="8"><el-form-item label="授权端点"><el-input v-model="sso.authorizeEndpoint" placeholder="留空自动发现" /></el-form-item></el-col>
-              <el-col :span="8"><el-form-item label="Token 端点"><el-input v-model="sso.tokenEndpoint" placeholder="留空自动发现" /></el-form-item></el-col>
-              <el-col :span="8"><el-form-item label="UserInfo 端点"><el-input v-model="sso.userinfoEndpoint" placeholder="留空自动发现" /></el-form-item></el-col>
-            </el-row>
-          </el-collapse-item>
-        </el-collapse>
-        <div class="actions">
+        <div class="advanced-box">
+          <el-collapse>
+            <el-collapse-item title="高级：手工指定端点（服务商发现文档不可用时才需要）">
+              <el-row :gutter="16">
+                <el-col :span="8"><el-form-item label="授权端点"><el-input v-model="sso.authorizeEndpoint" placeholder="留空自动发现" /></el-form-item></el-col>
+                <el-col :span="8"><el-form-item label="Token 端点"><el-input v-model="sso.tokenEndpoint" placeholder="留空自动发现" /></el-form-item></el-col>
+                <el-col :span="8"><el-form-item label="UserInfo 端点"><el-input v-model="sso.userinfoEndpoint" placeholder="留空自动发现" /></el-form-item></el-col>
+              </el-row>
+            </el-collapse-item>
+          </el-collapse>
+        </div>
+        <div class="form-footer actions">
           <el-button type="primary" :loading="savingSso" @click="saveSso">保存 SSO 设置</el-button>
           <el-button :loading="testing" @click="testSso">测试 Issuer 连通性</el-button>
         </div>
@@ -229,7 +226,7 @@ onMounted(load);
       </el-alert>
     </div>
 
-    <div class="card block">
+    <div class="card site-card">
       <div class="row-between">
         <h3>Cloudflare Turnstile 人机验证</h3>
         <el-switch v-model="ts.enabled" active-text="启用" />
@@ -254,7 +251,7 @@ onMounted(load);
             </div>
           </el-col>
         </el-row>
-        <div class="row-between">
+        <div class="form-footer row-between">
           <el-tag :type="ts.ready ? 'success' : 'info'">{{ ts.ready ? '已就绪' : '未就绪（缺 Secret Key 或未启用）' }}</el-tag>
           <el-button type="primary" :loading="savingTurnstile" @click="saveTurnstile">保存 Turnstile 设置</el-button>
         </div>
@@ -264,6 +261,22 @@ onMounted(load);
 </template>
 
 <style scoped>
+.site-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.page-intro {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-top: -4px;
+}
+
+.site-card {
+  padding: 22px 24px 24px;
+}
+
 .row-between {
   display: flex;
   align-items: center;
@@ -272,16 +285,49 @@ onMounted(load);
 }
 .row-between h3 {
   margin: 0;
+  font-size: 16px;
+  font-weight: 600;
 }
 .hint {
-  margin: 4px 0 12px;
+  margin: 8px 0 20px;
   line-height: 1.6;
+  font-size: 13px;
+}
+.form-footer {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
 }
 .actions {
   display: flex;
+  justify-content: flex-end;
   gap: 10px;
 }
+.advanced-box {
+  margin-bottom: 18px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0 14px;
+}
+.advanced-box :deep(.el-collapse) {
+  border: none;
+}
+.advanced-box :deep(.el-collapse-item__header) {
+  background: transparent;
+  border-bottom: none;
+  height: 44px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.advanced-box :deep(.el-collapse-item__wrap) {
+  background: transparent;
+  border-bottom: none;
+}
+.advanced-box :deep(.el-collapse-item__content) {
+  padding: 4px 0 16px;
+}
 .test-result {
-  margin-top: 12px;
+  margin-top: 16px;
 }
 </style>
