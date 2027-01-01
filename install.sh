@@ -102,6 +102,20 @@ gen_random() { # 随机字符串，openssl 优先，/dev/urandom 兜底
   else tr -dc 'A-Za-z0-9' </dev/urandom | head -c "$1"; fi
 }
 
+# 升级时保留部署者手工添加的自定义环境变量（SSO_*、TURNSTILE_*、THUMB_WIDTH 等）
+preserve_custom_env() { # $1=旧env文件  $2=新env文件  $3=受管key列表（空格分隔）
+  local old="$1" new="$2" managed="$3" key line
+  [ -f "$old" ] || return 0
+  while IFS= read -r line; do
+    case "$line" in ''|\#*) continue ;; esac
+    key="${line%%=*}"
+    case "$key" in *[!A-Za-z0-9_]*|'') continue ;; esac
+    if ! printf '%s\n' "$managed" | tr ' ' '\n' | grep -qx "$key" && ! grep -q "^${key}=" "$new"; then
+      printf '%s\n' "$line" >> "$new"
+    fi
+  done < "$old"
+}
+
 # ---------------------------------------------------------------------------
 # 3. 交互式配置（全部可回车）
 # ---------------------------------------------------------------------------
@@ -208,12 +222,13 @@ cp apps/edge/package.json apps/edge/package-lock.json "$INSTALL_ROOT/edge/" 2>/d
 rm -rf "$INSTALL_ROOT/edge/public" && cp -r apps/web/dist "$INSTALL_ROOT/edge/public"
 cp "$JAR_FILE" "$INSTALL_ROOT/api/imagehost-api.jar"
 
-# API 环境文件
+# API 环境文件（升级时先备份旧文件，写完再把自定义变量并回来）
+cp -f "$INSTALL_ROOT/api/env" "$INSTALL_ROOT/api/env.bak-upgrade" 2>/dev/null || true
 cat > "$INSTALL_ROOT/api/env" <<EOF
 DB_PATH=$INSTALL_ROOT/api/data/imagehost.db
 SERVER_PORT=8080
 PUBLIC_BASE_URL=$PUBLIC_BASE_URL
-ALLOWED_HOSTS=${DOMAIN:-}
+ALLOWED_HOSTS=${ALLOWED_HOSTS:-${DOMAIN:-}}
 SITE_NAME=${SITE_NAME:-图床}
 JWT_SECRET=$JWT_SECRET
 INTERNAL_TOKEN=$INTERNAL_TOKEN
@@ -230,8 +245,11 @@ MAIL_FROM_NAME=${SITE_NAME:-图床}
 EMAIL_CODE_REQUIRED=${EMAIL_CODE_REQUIRED:-false}
 ALLOWED_EMAIL_DOMAINS=${ALLOWED_EMAIL_DOMAINS:-qq.com,163.com,126.com}
 EOF
+preserve_custom_env "$INSTALL_ROOT/api/env.bak-upgrade" "$INSTALL_ROOT/api/env" \
+  "DB_PATH SERVER_PORT PUBLIC_BASE_URL ALLOWED_HOSTS SITE_NAME JWT_SECRET INTERNAL_TOKEN ADMIN_USERNAME ADMIN_INIT_PASSWORD SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS SMTP_SSL SMTP_STARTTLS MAIL_FROM MAIL_FROM_NAME EMAIL_CODE_REQUIRED ALLOWED_EMAIL_DOMAINS"
 
-# Edge 环境文件
+# Edge 环境文件（同样保留自定义变量）
+cp -f "$INSTALL_ROOT/edge/env" "$INSTALL_ROOT/edge/env.bak-upgrade" 2>/dev/null || true
 cat > "$INSTALL_ROOT/edge/env" <<EOF
 PORT=3000
 API_BASE=http://127.0.0.1:8080
@@ -243,6 +261,9 @@ WEB_DIST=$INSTALL_ROOT/edge/public
 MAX_FILE_MB=20
 TRUST_PROXY=true
 EOF
+preserve_custom_env "$INSTALL_ROOT/edge/env.bak-upgrade" "$INSTALL_ROOT/edge/env" \
+  "PORT API_BASE PUBLIC_BASE_URL JWT_SECRET INTERNAL_TOKEN UPLOAD_DIR WEB_DIST MAX_FILE_MB TRUST_PROXY"
+rm -f "$INSTALL_ROOT/api/env.bak-upgrade" "$INSTALL_ROOT/edge/env.bak-upgrade"
 chmod 600 "$INSTALL_ROOT/api/env" "$INSTALL_ROOT/edge/env"
 
 # ---------------------------------------------------------------------------
