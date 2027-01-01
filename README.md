@@ -17,7 +17,8 @@
 - 多用户注册登录，数据完全隔离；支持邮箱验证码注册与找回密码
 - 三级角色 `USER` / `ADMIN` / `SUPER_ADMIN`：普通管理员仅可管理用户状态、配额、API 权限与昵称，不能设置角色或查看全站图片
 - API Token 上传（管理员开通），兼容 PicGo / Typora / 脚本
-- 可选奶昔 SSO（OIDC + PKCE S256）、Cloudflare Turnstile 人机验证
+- 任意 OIDC 服务商第三方登录（SSO + PKCE）：奶昔 / Zitadel / Auth0 / Keycloak 等，**超管后台「站点设置」页直接填 Client ID / Secret，保存即生效**
+- Cloudflare Turnstile 人机验证，同样后台可填可开关
 
 **管理与统计**
 - 全站图片详情显示上传者 UA / 浏览器 / 系统 / IP
@@ -141,8 +142,8 @@ Java API 与 Edge 都要配置 `PUBLIC_BASE_URL`、`JWT_SECRET`、`INTERNAL_TOKE
 | `MAX_FILE_MB` / `DEFAULT_QUOTA_MB` | 两者 / API | 单文件上限（20MB）/ 默认配额（1024MB） |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `MAIL_FROM` | API | 邮箱验证码与找回密码；留空则邮件功能停用 |
 | `EMAIL_CODE_REQUIRED` / `ALLOWED_EMAIL_DOMAINS` | API | 注册邮箱验证与域名白名单 |
-| `SSO_ENABLED` / `SSO_CLIENT_ID` / `SSO_CLIENT_SECRET` | API | 奶昔 SSO（可选） |
-| `TURNSTILE_ENABLED` / `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | API | 人机验证（可选） |
+| `SSO_ENABLED` / `SSO_CLIENT_ID` / `SSO_CLIENT_SECRET` | API | 第三方登录（可选）；也可由超管在后台「站点设置」页填写，数据库值优先 |
+| `TURNSTILE_ENABLED` / `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | API | 人机验证（可选）；同样支持后台填写 |
 
 Edge 也支持在同一目录放 `.env`（参考 `apps/edge/.env.example`）。
 

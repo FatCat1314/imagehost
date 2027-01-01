@@ -100,3 +100,10 @@ CREATE TABLE IF NOT EXISTS email_code (
 );
 
 CREATE INDEX IF NOT EXISTS idx_email_code ON email_code (email, purpose, created_at);
+
+-- Site-level dynamic settings (admin panel editable, overrides env defaults)
+CREATE TABLE IF NOT EXISTS settings (
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);

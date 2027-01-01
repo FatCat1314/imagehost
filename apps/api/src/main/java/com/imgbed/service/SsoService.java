@@ -23,12 +23,13 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * OpenID Connect authorization-code client for Naixi Link (issuer {@code https://forum.naixi.net/link}).
+ * Generic OpenID Connect authorization-code client. The effective configuration comes from
+ * {@link SettingsService} (admin-panel values override the {@code app.sso.*} environment defaults),
+ * so any standard OIDC provider can be plugged in without a redeploy.
  *
  * <p>Endpoints come from {@code {issuer}/.well-known/openid-configuration} and are cached; if discovery
- * is unreachable, the documented Naixi Link paths are used, and explicit {@code app.sso.*-endpoint}
- * overrides always win. PKCE (S256) and the one-time {@code state} are always sent, matching the
- * provider's guidance for both public and confidential clients.</p>
+ * is unreachable, {@code {issuer}/oauth/authorize|token|userinfo}-style fallbacks are used, and explicit
+ * endpoint overrides always win. PKCE (S256) and the one-time {@code state} are always sent.</p>
  */
 @Slf4j
 @Service
@@ -45,6 +46,7 @@ public class SsoService {
             .build();
 
     private final AppProperties props;
+    private final SettingsService settings;
     private final ObjectMapper json;
 
     private final SecureRandom random = new SecureRandom();
@@ -60,8 +62,8 @@ public class SsoService {
     // ---------------------------------------------------------------- lifecycle
 
     public boolean ready() {
-        AppProperties.Sso sso = props.getSso();
-        return sso.isEnabled() && !sso.getClientId().isBlank() && !sso.getClientSecret().isBlank();
+        SettingsService.EffectiveSso sso = settings.effectiveSso();
+        return sso.enabled() && !sso.clientId().isBlank() && !sso.clientSecret().isBlank();
     }
 
     public String provider() {
@@ -69,7 +71,7 @@ public class SsoService {
     }
 
     public String label() {
-        return props.getSso().getName();
+        return settings.effectiveSso().name();
     }
 
     /** Absolute callback URL derived from {publicBaseUrl}. */
@@ -79,9 +81,9 @@ public class SsoService {
 
     /** Callback for the given public base, honouring an explicitly pinned {sso.redirect-uri}. */
     public String redirectUriFor(String publicBase) {
-        AppProperties.Sso sso = props.getSso();
-        if (!sso.getRedirectUri().isBlank()) {
-            return sso.getRedirectUri();
+        String pinned = settings.effectiveSso().redirectUri();
+        if (pinned != null && !pinned.isBlank()) {
+            return pinned;
         }
         return trimTrailingSlash(publicBase) + "/api/auth/sso/callback";
     }
@@ -108,11 +110,12 @@ public class SsoService {
         states.put(state, new PendingState(verifier, trimTrailingSlash(publicBase),
                 now.plusSeconds(props.getSso().getStateTtlSeconds())));
 
+        SettingsService.EffectiveSso sso = settings.effectiveSso();
         Map<String, String> q = new LinkedHashMap<>();
-        q.put("client_id", props.getSso().getClientId());
+        q.put("client_id", sso.clientId());
         q.put("response_type", "code");
         q.put("redirect_uri", redirectUri());
-        q.put("scope", props.getSso().getScopes());
+        q.put("scope", sso.scopes());
         q.put("state", state);
         q.put("code_challenge", s256(verifier));
         q.put("code_challenge_method", "S256");
@@ -136,7 +139,7 @@ public class SsoService {
         if (iss == null || iss.isBlank()) {
             return true;
         }
-        return trimTrailingSlash(iss).equals(trimTrailingSlash(props.getSso().getIssuer()));
+        return trimTrailingSlash(iss).equals(trimTrailingSlash(settings.effectiveSso().issuer()));
     }
 
     /** Exchanges an authorization code for the user's profile. */
@@ -160,7 +163,7 @@ public class SsoService {
         }
         if (tokenRes.statusCode() / 100 != 2) {
             log.warn("[sso] token exchange failed: {} {}", tokenRes.statusCode(), abbreviate(tokenRes.body()));
-            throw ApiException.unauthorized("奶昔 SSO 授权失败，请重试");
+            throw ApiException.unauthorized("SSO 授权失败，请重试");
         }
 
         JsonNode token = read(tokenRes.body());
@@ -175,7 +178,7 @@ public class SsoService {
         if (fromIdToken != null && !fromIdToken.subject().isBlank()) {
             return fromIdToken;
         }
-        throw ApiException.unauthorized("奶昔 SSO 未返回可用的用户信息");
+        throw ApiException.unauthorized("SSO 未返回可用的用户信息");
     }
 
     /** Hands the SPA a short lived code so the JWT never travels in a redirect URL. */
@@ -202,10 +205,10 @@ public class SsoService {
     // ------------------------------------------------------------- internals
 
     private HttpResponse<String> postToken(String body, boolean basicAuth) {
-        AppProperties.Sso sso = props.getSso();
+        SettingsService.EffectiveSso sso = settings.effectiveSso();
         String payload = basicAuth
                 ? body
-                : body + "&client_id=" + enc(sso.getClientId()) + "&client_secret=" + enc(sso.getClientSecret());
+                : body + "&client_id=" + enc(sso.clientId()) + "&client_secret=" + enc(sso.clientSecret());
 
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(endpoints().token()))
                 .timeout(REQUEST_TIMEOUT)
@@ -213,7 +216,7 @@ public class SsoService {
                 .header("Accept", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8));
         if (basicAuth) {
-            String creds = sso.getClientId() + ":" + sso.getClientSecret();
+            String creds = sso.clientId() + ":" + sso.clientSecret();
             b.header("Authorization", "Basic " + Base64.getEncoder()
                     .encodeToString(creds.getBytes(StandardCharsets.UTF_8)));
         }
@@ -270,11 +273,11 @@ public class SsoService {
     }
 
     private Endpoints endpoints() {
-        AppProperties.Sso sso = props.getSso();
-        if (!sso.getAuthorizationEndpoint().isBlank()
-                && !sso.getTokenEndpoint().isBlank()
-                && !sso.getUserinfoEndpoint().isBlank()) {
-            return new Endpoints(sso.getAuthorizationEndpoint(), sso.getTokenEndpoint(), sso.getUserinfoEndpoint());
+        SettingsService.EffectiveSso sso = settings.effectiveSso();
+        if (!sso.authorizeEndpoint().isBlank()
+                && !sso.tokenEndpoint().isBlank()
+                && !sso.userinfoEndpoint().isBlank()) {
+            return new Endpoints(sso.authorizeEndpoint(), sso.tokenEndpoint(), sso.userinfoEndpoint());
         }
         Endpoints cached = endpoints;
         if (cached != null && Instant.now().isBefore(endpointsAt.plus(DISCOVERY_TTL))) {
@@ -286,9 +289,54 @@ public class SsoService {
         return discovered;
     }
 
+    /** Forces re-discovery after the admin panel changes the SSO configuration. */
+    public void invalidateEndpoints() {
+        endpoints = null;
+        endpointsAt = Instant.EPOCH;
+    }
+
+    /**
+     * Probes an issuer's discovery document without saving anything. Used by the admin
+     * panel "test" button so a mis-typed issuer is caught before it breaks login.
+     */
+    public Map<String, Object> probeIssuer(String issuer) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        String base = trimTrailingSlash(issuer);
+        out.put("issuer", base);
+        try {
+            HttpRequest req = HttpRequest.newBuilder(URI.create(base + "/.well-known/openid-configuration"))
+                    .timeout(Duration.ofSeconds(8))
+                    .header("Accept", "application/json")
+                    .GET()
+                    .build();
+            HttpResponse<String> res = send(req);
+            out.put("status", res.statusCode());
+            if (res.statusCode() / 100 == 2) {
+                JsonNode doc = read(res.body());
+                String authorize = doc.path("authorization_endpoint").asText("");
+                String token = doc.path("token_endpoint").asText("");
+                String userinfo = doc.path("userinfo_endpoint").asText("");
+                out.put("authorizationEndpoint", authorize);
+                out.put("tokenEndpoint", token);
+                out.put("userinfoEndpoint", userinfo);
+                boolean ok = !authorize.isBlank() && !token.isBlank();
+                out.put("ok", ok);
+                out.put("message", ok ? "发现文档正常，可以直接保存启用" : "发现文档缺少端点，请手工填写端点覆盖");
+            } else {
+                out.put("ok", false);
+                out.put("message", "发现文档返回 HTTP " + res.statusCode() + "，请核对 Issuer 地址");
+            }
+        } catch (RuntimeException e) {
+            out.put("ok", false);
+            out.put("status", 0);
+            out.put("message", "无法连接该 Issuer：" + e.getMessage());
+        }
+        return out;
+    }
+
     private Endpoints discover() {
-        AppProperties.Sso sso = props.getSso();
-        String issuer = trimTrailingSlash(sso.getIssuer());
+        SettingsService.EffectiveSso sso = settings.effectiveSso();
+        String issuer = trimTrailingSlash(sso.issuer());
         try {
             HttpRequest req = HttpRequest.newBuilder(URI.create(issuer + "/.well-known/openid-configuration"))
                     .timeout(Duration.ofSeconds(6))
@@ -298,24 +346,24 @@ public class SsoService {
             HttpResponse<String> res = send(req);
             if (res.statusCode() / 100 == 2) {
                 JsonNode doc = read(res.body());
-                String authorize = pick(doc.path("authorization_endpoint").asText(""), sso.getAuthorizationEndpoint());
-                String token = pick(doc.path("token_endpoint").asText(""), sso.getTokenEndpoint());
-                String userinfo = pick(doc.path("userinfo_endpoint").asText(""), sso.getUserinfoEndpoint());
+                String authorize = pick(doc.path("authorization_endpoint").asText(""), sso.authorizeEndpoint());
+                String token = pick(doc.path("token_endpoint").asText(""), sso.tokenEndpoint());
+                String userinfo = pick(doc.path("userinfo_endpoint").asText(""), sso.userinfoEndpoint());
                 if (!authorize.isBlank() && !token.isBlank() && !userinfo.isBlank()) {
                     return new Endpoints(authorize, token, userinfo);
                 }
-                log.warn("[sso] discovery document incomplete, falling back to Zitadel defaults");
+                log.warn("[sso] discovery document incomplete, using issuer-relative defaults");
             } else {
                 log.warn("[sso] discovery returned {}", res.statusCode());
             }
         } catch (RuntimeException e) {
-            log.warn("[sso] discovery unavailable ({}), falling back to Zitadel defaults", e.getMessage());
+            log.warn("[sso] discovery unavailable ({}), using issuer-relative defaults", e.getMessage());
         }
         // Documented Naixi Link paths, still overridable through configuration.
         return new Endpoints(
-                pick(sso.getAuthorizationEndpoint(), issuer + "/oauth/authorize"),
-                pick(sso.getTokenEndpoint(), issuer + "/oauth/token"),
-                pick(sso.getUserinfoEndpoint(), issuer + "/api/user"));
+                pick(sso.authorizeEndpoint(), issuer + "/oauth/authorize"),
+                pick(sso.tokenEndpoint(), issuer + "/oauth/token"),
+                pick(sso.userinfoEndpoint(), issuer + "/userinfo"));
     }
 
     private HttpResponse<String> send(HttpRequest req) {
@@ -325,7 +373,7 @@ public class SsoService {
             Thread.currentThread().interrupt();
             throw ApiException.badRequest("SSO 请求被中断");
         } catch (Exception e) {
-            throw ApiException.badRequest("无法连接奶昔 SSO：" + e.getMessage());
+            throw ApiException.badRequest("无法连接 SSO 服务商：" + e.getMessage());
         }
     }
 

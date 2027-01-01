@@ -156,6 +156,39 @@ export interface RanksRes {
   userAgent: RankItem[];
 }
 
+/** SSO 接入设置（后台可填，保存即生效）。clientSecret 永远不会从后端返回。 */
+export interface SsoSettings {
+  enabled: boolean;
+  name: string;
+  issuer: string;
+  clientId: string;
+  hasClientSecret: boolean;
+  scopes: string;
+  redirectUri: string;
+  authorizeEndpoint: string;
+  tokenEndpoint: string;
+  userinfoEndpoint: string;
+  ready: boolean;
+  provider: string;
+}
+
+export interface SsoTestResult {
+  issuer: string;
+  ok: boolean;
+  status: number;
+  message: string;
+  authorizationEndpoint?: string;
+  tokenEndpoint?: string;
+  userinfoEndpoint?: string;
+}
+
+export interface TurnstileSettings {
+  enabled: boolean;
+  siteKey: string;
+  hasSecretKey: boolean;
+  ready: boolean;
+}
+
 const http = axios.create({ baseURL: '/', timeout: 30_000 });
 
 http.interceptors.request.use((cfg) => {
@@ -245,6 +278,17 @@ export const api = {
     http.get<PageRes<AccessLogRow>>('/api/admin/logs', { params }).then((r) => r.data),
   adminRanks: (params: { days?: number; from?: number; to?: number; limit?: number } = {}) =>
     http.get<RanksRes>('/api/admin/ranks', { params: { limit: 20, ...params } }).then((r) => r.data),
+
+  adminGetSsoSettings: () =>
+    http.get<SsoSettings>('/api/admin/settings/sso').then((r) => r.data),
+  adminUpdateSsoSettings: (payload: Partial<SsoSettings & { clientSecret?: string; clearClientSecret?: boolean }>) =>
+    http.put<SsoSettings>('/api/admin/settings/sso', payload).then((r) => r.data),
+  adminTestSso: (issuer: string) =>
+    http.post<SsoTestResult>('/api/admin/settings/sso/test', { issuer }).then((r) => r.data),
+  adminGetTurnstileSettings: () =>
+    http.get<TurnstileSettings>('/api/admin/settings/turnstile').then((r) => r.data),
+  adminUpdateTurnstileSettings: (payload: Partial<TurnstileSettings & { secretKey?: string; clearSecretKey?: boolean }>) =>
+    http.put<TurnstileSettings>('/api/admin/settings/turnstile', payload).then((r) => r.data),
 };
 
 export function uploadFile(

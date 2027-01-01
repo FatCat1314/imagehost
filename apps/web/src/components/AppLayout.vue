@@ -25,7 +25,10 @@ const menus = computed(() => {
       { path: '/admin/users', label: '用户管理', icon: User },
     );
     if (auth.isSuperAdmin) {
-      base.push({ path: '/admin/images', label: '全站图片', icon: Files });
+      base.push(
+        { path: '/admin/settings', label: '站点设置', icon: Setting },
+        { path: '/admin/images', label: '全站图片', icon: Files },
+      );
     }
   }
   return base;

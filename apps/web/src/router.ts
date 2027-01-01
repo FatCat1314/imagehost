@@ -14,6 +14,7 @@ const routes = [
   { path: '/admin', component: () => import('@/views/admin/Dashboard.vue'), meta: { title: '概览', admin: true } },
   { path: '/admin/users', component: () => import('@/views/admin/Users.vue'), meta: { title: '用户管理', admin: true } },
   { path: '/admin/images', component: () => import('@/views/admin/Images.vue'), meta: { title: '全站图片', admin: true, superAdmin: true } },
+  { path: '/admin/settings', component: () => import('@/views/admin/SiteSettings.vue'), meta: { title: '站点设置', admin: true, superAdmin: true } },
   { path: '/:pathMatch(.*)*', component: () => import('@/views/NotFound.vue'), meta: { public: true, layout: 'blank' } },
 ];
 

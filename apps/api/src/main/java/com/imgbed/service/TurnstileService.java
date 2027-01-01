@@ -15,6 +15,9 @@ import java.util.Map;
 /**
  * Cloudflare Turnstile server-side verification.
  * Docs: https://developers.cloudflare.com/turnstile/get-started/server-side-validation/
+ *
+ * <p>Effective config comes from {@link SettingsService} (admin-panel values override the
+ * environment defaults), so the site key / secret key can be rotated without a restart.</p>
  */
 @Slf4j
 @Service
@@ -22,11 +25,12 @@ import java.util.Map;
 public class TurnstileService {
 
     private final AppProperties props;
+    private final SettingsService settings;
     private final RestClient restClient = RestClient.create();
 
     public boolean enabled() {
-        AppProperties.Turnstile cfg = props.getTurnstile();
-        return cfg.isEnabled() && !cfg.getSecretKey().isBlank();
+        SettingsService.EffectiveTurnstile cfg = settings.effectiveTurnstile();
+        return cfg.enabled() && !cfg.secretKey().isBlank();
     }
 
     /**
@@ -40,16 +44,16 @@ public class TurnstileService {
         if (token == null || token.isBlank()) {
             throw ApiException.badRequest("请先完成人机验证");
         }
-        AppProperties.Turnstile cfg = props.getTurnstile();
+        SettingsService.EffectiveTurnstile cfg = settings.effectiveTurnstile();
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
-        form.add("secret", cfg.getSecretKey());
+        form.add("secret", cfg.secretKey());
         form.add("response", token);
         if (remoteIp != null && !remoteIp.isBlank()) {
             form.add("remoteip", remoteIp);
         }
         try {
             Map<String, Object> body = restClient.post()
-                    .uri(cfg.getVerifyUrl())
+                    .uri(props.getTurnstile().getVerifyUrl())
                     .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                     .body(form)
                     .retrieve()

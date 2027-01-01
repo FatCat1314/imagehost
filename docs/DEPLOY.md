@@ -145,14 +145,18 @@ server {
 }
 ```
 
-## 六、奶昔 SSO（可选）
+## 六、第三方登录 SSO 与 Turnstile（后台可填，任意服务商）
 
-1. 登录 `https://forum.naixi.net/link/settings/applications` → 新建应用；
-2. 应用主页填你的图床域名；**回调地址填 `{PUBLIC_BASE_URL}/api/auth/sso/callback`**（平台要求回调与主页同主机名）；
-3. 创建后把 Client ID / Secret 填入 Java 环境变量 `SSO_CLIENT_ID` / `SSO_CLIENT_SECRET`，`SSO_ENABLED=true`，重启；
-4. 用户在登录页点「SSO 登录」即可自动注册，邮箱直接使用奶昔返回的邮箱（不受注册域白名单限制）。
+**推荐方式：管理员后台在线配置**。超级管理员登录后进入「站点设置」页：
 
-> 注意：Client Secret 只显示一次，请妥善保存；更换 Secret 后记得同步环境变量。
+- **第三方登录（SSO / OIDC）**：填 Issuer（发现地址）、Client ID、Client Secret，可改登录按钮文案；支持任意标准 OIDC 服务商（奶昔、Zitadel、Auth0、Keycloak 等），保存后立即生效，无需重启。页面可一键"测试 Issuer 连通性"验证服务商侧配置。
+- **Cloudflare Turnstile 人机验证**：填 Site Key / Secret Key 并打开开关，注册/登录/发码表单即刻启用验证。
+
+服务商侧（如奶昔论坛）创建应用时：应用主页填你的图床域名；**回调地址填 `{PUBLIC_BASE_URL}/api/auth/sso/callback`**（平台要求回调与主页同主机名）。设置页会直接显示该回调地址，照抄即可。
+
+**环境变量方式（仍然有效，作为兜底/初始值）**：`SSO_ENABLED` / `SSO_CLIENT_ID` / `SSO_CLIENT_SECRET` / `SSO_ISSUER` / `TURNSTILE_ENABLED` / `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` 等。后台一旦保存过对应项，数据库值优先于环境变量；删除数据库 settings 表中对应行即恢复环境变量值。
+
+> 注意：Client Secret 只显示一次，请妥善保存；更换 Secret 后在站点设置页重新保存即可。
 
 ## 七、API 上传（PicGo / 脚本）
 
